@@ -592,7 +592,10 @@ const DARK_TILES = [
 function getStoredTheme() {
     const stored = localStorage.getItem(THEME_KEY);
     if (stored) return stored;
-    // Default to dark mode (matches current design)
+    // Detect system preference, default to dark if no preference
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        return 'light';
+    }
     return 'dark';
 }
 
