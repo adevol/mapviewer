@@ -28,16 +28,74 @@ const GEO_LAYERS = [
 // Track loaded commune departments to avoid re-fetching
 const loadedCommuneDepts = new Set();
 
-// Price color interpolation (MapLibre expression)
-const PRICE_COLOR_EXPR = [
-    'interpolate',
-    ['linear'],
-    ['coalesce', ['get', 'price_m2'], 3000],
-    1000, '#27ae60',  // Green - cheap
-    4000, '#f1c40f',  // Yellow
-    7000, '#e67e22',  // Orange
-    12000, '#ff0000', // Bright Red - expensive
-];
+
+// ===========================================
+// Color Scheme System
+// ===========================================
+
+const COLOR_SCHEME_KEY = 'mapviewer-color-scheme';
+
+const COLOR_SCHEMES = {
+    default: {
+        name: 'Classique',
+        stops: [
+            [1000, '#27ae60'],   // Green - cheap
+            [4000, '#f1c40f'],   // Yellow
+            [7000, '#e67e22'],   // Orange
+            [12000, '#ff0000'], // Red - expensive
+        ],
+    },
+    viridis: {
+        name: 'Viridis',
+        stops: [
+            [1000, '#440154'],   // Purple
+            [4000, '#3b528b'],   // Blue
+            [7000, '#21918c'],   // Teal
+            [12000, '#fde725'], // Yellow
+        ],
+    },
+    thermal: {
+        name: 'Thermique',
+        stops: [
+            [1000, '#0000ff'],   // Blue - cold
+            [4000, '#00ffff'],   // Cyan
+            [7000, '#ffff00'],   // Yellow
+            [12000, '#ff0000'], // Red - hot
+        ],
+    },
+    monochrome: {
+        name: 'Monochrome',
+        stops: [
+            [1000, '#cccccc'],   // Light gray
+            [4000, '#888888'],   // Medium gray
+            [7000, '#555555'],   // Dark gray
+            [12000, '#222222'], // Near black
+        ],
+    },
+};
+
+/**
+ * Build a MapLibre color interpolation expression from color scheme stops.
+ *
+ * @param {string} schemeId - The color scheme ID
+ * @returns {Array} MapLibre interpolation expression
+ */
+function buildColorExpression(schemeId) {
+    const scheme = COLOR_SCHEMES[schemeId] || COLOR_SCHEMES.default;
+    const expr = [
+        'interpolate',
+        ['linear'],
+        ['coalesce', ['get', 'price_m2'], 3000],
+    ];
+    scheme.stops.forEach(([price, color]) => {
+        expr.push(price, color);
+    });
+    return expr;
+}
+
+// Current active color expression (initialized later)
+let PRICE_COLOR_EXPR = buildColorExpression('default');
+
 
 
 
@@ -653,5 +711,63 @@ applyTheme(initialTheme);
 const themeToggleBtn = document.getElementById('theme-toggle');
 if (themeToggleBtn) {
     themeToggleBtn.addEventListener('click', toggleTheme);
+}
+
+// ===========================================
+// Color Scheme Selector
+// ===========================================
+
+/**
+ * Apply a color scheme to all map price layers.
+ *
+ * @param {string} schemeId - The color scheme ID to apply
+ */
+function applyColorScheme(schemeId) {
+    const scheme = COLOR_SCHEMES[schemeId] || COLOR_SCHEMES.default;
+    PRICE_COLOR_EXPR = buildColorExpression(schemeId);
+
+    // Update all price-colored map layers
+    const priceLayers = [
+        'country-fill',
+        'regions-fill',
+        'departements-fill',
+        'cantons-fill',
+        'communes-fill',
+    ];
+
+    priceLayers.forEach(layerId => {
+        if (map.getLayer(layerId)) {
+            map.setPaintProperty(layerId, 'fill-color', PRICE_COLOR_EXPR);
+        }
+    });
+
+    // Update CSS legend bar gradient
+    const legendBar = document.querySelector('.legend-bar');
+    if (legendBar) {
+        const colors = scheme.stops.map(([, color]) => color);
+        legendBar.style.background = `linear-gradient(90deg, ${colors.join(', ')})`;
+    }
+
+    localStorage.setItem(COLOR_SCHEME_KEY, schemeId);
+    console.log(`Color scheme set to: ${scheme.name}`);
+}
+
+// Initialize color scheme dropdown
+const colorSchemeSelect = document.getElementById('color-scheme');
+if (colorSchemeSelect) {
+    // Restore saved scheme
+    const savedScheme = localStorage.getItem(COLOR_SCHEME_KEY) || 'default';
+    colorSchemeSelect.value = savedScheme;
+    PRICE_COLOR_EXPR = buildColorExpression(savedScheme);
+
+    // Apply saved scheme once map is loaded
+    map.on('load', () => {
+        applyColorScheme(savedScheme);
+    });
+
+    // Handle dropdown changes
+    colorSchemeSelect.addEventListener('change', (e) => {
+        applyColorScheme(e.target.value);
+    });
 }
 
