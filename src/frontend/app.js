@@ -616,9 +616,20 @@ function applyTheme(theme) {
         const tiles = theme === 'light' ? LIGHT_TILES : DARK_TILES;
         map.getSource('osm-raster').setTiles(tiles);
 
-        // Also update map background color
+        // Update map background color
         const bgColor = theme === 'light' ? '#f0f2f5' : '#1a1a2e';
         map.setPaintProperty('background', 'background-color', bgColor);
+
+        // Update map label colors for better readability
+        const textColor = theme === 'light' ? '#333' : '#fff';
+        const haloColor = theme === 'light' ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.7)';
+
+        ['place-city', 'place-town'].forEach(layerId => {
+            if (map.getLayer(layerId)) {
+                map.setPaintProperty(layerId, 'text-color', textColor);
+                map.setPaintProperty(layerId, 'text-halo-color', haloColor);
+            }
+        });
     }
 
     localStorage.setItem(THEME_KEY, theme);
