@@ -28,16 +28,74 @@ const GEO_LAYERS = [
 // Track loaded commune departments to avoid re-fetching
 const loadedCommuneDepts = new Set();
 
-// Price color interpolation (MapLibre expression)
-const PRICE_COLOR_EXPR = [
-    'interpolate',
-    ['linear'],
-    ['coalesce', ['get', 'price_m2'], 3000],
-    1000, '#27ae60',  // Green - cheap
-    4000, '#f1c40f',  // Yellow
-    7000, '#e67e22',  // Orange
-    12000, '#ff0000', // Bright Red - expensive
-];
+
+// ===========================================
+// Color Scheme System
+// ===========================================
+
+const COLOR_SCHEME_KEY = 'mapviewer-color-scheme';
+
+const COLOR_SCHEMES = {
+    default: {
+        name: 'Classique',
+        stops: [
+            [1000, '#27ae60'],   // Green - cheap
+            [4000, '#f1c40f'],   // Yellow
+            [7000, '#e67e22'],   // Orange
+            [12000, '#ff0000'], // Red - expensive
+        ],
+    },
+    viridis: {
+        name: 'Viridis',
+        stops: [
+            [1000, '#440154'],   // Purple
+            [4000, '#3b528b'],   // Blue
+            [7000, '#21918c'],   // Teal
+            [12000, '#fde725'], // Yellow
+        ],
+    },
+    thermal: {
+        name: 'Thermique',
+        stops: [
+            [1000, '#0000ff'],   // Blue - cold
+            [4000, '#00ffff'],   // Cyan
+            [7000, '#ffff00'],   // Yellow
+            [12000, '#ff0000'], // Red - hot
+        ],
+    },
+    monochrome: {
+        name: 'Monochrome',
+        stops: [
+            [1000, '#cccccc'],   // Light gray
+            [4000, '#888888'],   // Medium gray
+            [7000, '#555555'],   // Dark gray
+            [12000, '#222222'], // Near black
+        ],
+    },
+};
+
+/**
+ * Build a MapLibre color interpolation expression from color scheme stops.
+ *
+ * @param {string} schemeId - The color scheme ID
+ * @returns {Array} MapLibre interpolation expression
+ */
+function buildColorExpression(schemeId) {
+    const scheme = COLOR_SCHEMES[schemeId] || COLOR_SCHEMES.default;
+    const expr = [
+        'interpolate',
+        ['linear'],
+        ['coalesce', ['get', 'price_m2'], 3000],
+    ];
+    scheme.stops.forEach(([price, color]) => {
+        expr.push(price, color);
+    });
+    return expr;
+}
+
+// Current active color expression (initialized later)
+let PRICE_COLOR_EXPR = buildColorExpression('default');
+
 
 
 
@@ -567,3 +625,149 @@ async function loadTopCommunes() {
 
 
 loadTopCommunes();
+
+// ===========================================
+// Theme Toggle (Light/Dark Mode)
+// ===========================================
+
+const THEME_KEY = 'mapviewer-theme';
+const LIGHT_TILES = [
+    'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
+    'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
+    'https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
+];
+const DARK_TILES = [
+    'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+    'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+    'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+];
+
+/**
+ * Get the current theme from localStorage or system preference.
+ *
+ * @returns {string} 'light' or 'dark'
+ */
+function getStoredTheme() {
+    const stored = localStorage.getItem(THEME_KEY);
+    if (stored) return stored;
+    // Detect system preference, default to dark if no preference
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        return 'light';
+    }
+    return 'dark';
+}
+
+/**
+ * Apply the theme to the document and update the map basemap tiles.
+ *
+ * @param {string} theme - Either 'light' or 'dark'
+ */
+function applyTheme(theme) {
+    if (theme === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+    } else {
+        document.documentElement.removeAttribute('data-theme');
+    }
+
+    // Update map basemap tiles if map is loaded
+    if (map && map.getSource('osm-raster')) {
+        const tiles = theme === 'light' ? LIGHT_TILES : DARK_TILES;
+        map.getSource('osm-raster').setTiles(tiles);
+
+        // Update map background color
+        const bgColor = theme === 'light' ? '#f0f2f5' : '#1a1a2e';
+        map.setPaintProperty('background', 'background-color', bgColor);
+
+        // Update map label colors for better readability
+        const textColor = theme === 'light' ? '#333' : '#fff';
+        const haloColor = theme === 'light' ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.7)';
+
+        ['place-city', 'place-town'].forEach(layerId => {
+            if (map.getLayer(layerId)) {
+                map.setPaintProperty(layerId, 'text-color', textColor);
+                map.setPaintProperty(layerId, 'text-halo-color', haloColor);
+            }
+        });
+    }
+
+    localStorage.setItem(THEME_KEY, theme);
+    console.log(`Theme set to: ${theme}`);
+}
+
+/**
+ * Toggle between light and dark themes.
+ */
+function toggleTheme() {
+    const current = document.documentElement.hasAttribute('data-theme') ? 'light' : 'dark';
+    const next = current === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+}
+
+// Initialize theme on page load
+const initialTheme = getStoredTheme();
+applyTheme(initialTheme);
+
+// Set up toggle button click handler
+const themeToggleBtn = document.getElementById('theme-toggle');
+if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', toggleTheme);
+}
+
+// ===========================================
+// Color Scheme Selector
+// ===========================================
+
+/**
+ * Apply a color scheme to all map price layers.
+ *
+ * @param {string} schemeId - The color scheme ID to apply
+ */
+function applyColorScheme(schemeId) {
+    const scheme = COLOR_SCHEMES[schemeId] || COLOR_SCHEMES.default;
+    PRICE_COLOR_EXPR = buildColorExpression(schemeId);
+
+    // Update all price-colored map layers
+    const priceLayers = [
+        'country-fill',
+        'regions-fill',
+        'departements-fill',
+        'cantons-fill',
+        'communes-fill',
+    ];
+
+    priceLayers.forEach(layerId => {
+        if (map.getLayer(layerId)) {
+            map.setPaintProperty(layerId, 'fill-color', PRICE_COLOR_EXPR);
+        }
+    });
+
+    // Update CSS legend bar gradient
+    const legendBar = document.querySelector('.legend-bar');
+    if (legendBar) {
+        const colors = scheme.stops.map(([, color]) => color);
+        legendBar.style.background = `linear-gradient(90deg, ${colors.join(', ')})`;
+    }
+
+    localStorage.setItem(COLOR_SCHEME_KEY, schemeId);
+    console.log(`Color scheme set to: ${scheme.name}`);
+}
+
+// Initialize color scheme dropdown
+const colorSchemeSelect = document.getElementById('color-scheme');
+if (colorSchemeSelect) {
+    // Restore saved scheme
+    const savedScheme = localStorage.getItem(COLOR_SCHEME_KEY) || 'default';
+    colorSchemeSelect.value = savedScheme;
+    PRICE_COLOR_EXPR = buildColorExpression(savedScheme);
+
+    // Apply saved scheme once map is loaded
+    map.on('load', () => {
+        applyColorScheme(savedScheme);
+    });
+
+    // Handle dropdown changes
+    colorSchemeSelect.addEventListener('change', (e) => {
+        applyColorScheme(e.target.value);
+    });
+}
+

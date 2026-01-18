@@ -29,6 +29,12 @@
 <body>
     <div id="map"></div>
 
+    <!-- Theme Toggle Button -->
+    <button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme" title="Toggle light/dark mode">
+        <span class="icon-sun">☀️</span>
+        <span class="icon-moon">🌙</span>
+    </button>
+
     <!-- Info Panel (Glassmorphism) -->
     <div id="info-panel" class="glass-panel">
         <h1>🏠 Prix Immobiliers</h1>
@@ -47,6 +53,15 @@
                     <span>5 000</span>
                     <span>10 000+</span>
                 </div>
+            </div>
+            <div class="color-scheme-selector">
+                <label for="color-scheme">Palette:</label>
+                <select id="color-scheme">
+                    <option value="default">Classique (Vert - Rouge)</option>
+                    <option value="viridis">Viridis (Violet - Jaune)</option>
+                    <option value="thermal">Thermique (Bleu - Rouge)</option>
+                    <option value="monochrome">Monochrome</option>
+                </select>
             </div>
         </div>
 
